@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculator</title>
+    <style>
+        body { font-family: Arial; text-align: center; margin-top: 50px; }
+        input, select, button { margin: 5px; padding: 10px; font-size: 16px; }
+    </style>
+</head>
+<body>
+    <h1>Calculator</h1>
+    <input type="number" id="a" placeholder="First number">
+    <select id="op">
+        <option value="add">+</option>
+        <option value="subtract">-</option>
+        <option value="multiply">*</option>
+        <option value="divide">/</option>
+    </select>
+    <input type="number" id="b" placeholder="Second number">
+    <button onclick="calculate()">=</button>
+    <p id="result"></p>
+    <script>
+        async function calculate() {
+            const a = document.getElementById('a').value;
+            const b = document.getElementById('b').value;
+            const op = document.getElementById('op').value;
+            const response = await fetch(`/api/calculate?a=${a}&b=${b}&op=${op}`);
+            const data = await response.json();
+            document.getElementById('result').innerText = data.result !== undefined ? data.result : data.error;
+        }
+    </script>
+</body>
+</html>
