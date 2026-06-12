@@ -110,7 +110,10 @@
 </head>
 <body>
     <div class="calculator" id="calc">
-        <div class="display" id="display">0</div>
+        <div class="display">
+  <input type="text" id="expr-input" class="expression-input" placeholder="0" readonly>
+  <div id="display-result">0</div>
+</div>
         <button class="btn btn-clear" id="clearBtn">C</button>
         <button class="btn btn-operator" data-op="divide">÷</button>
         <button class="btn btn-operator" data-op="multiply">×</button>
