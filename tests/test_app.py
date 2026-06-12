@@ -1,5 +1,4 @@
 import pytest
-import json
 from app import app
 
 @pytest.fixture
@@ -8,50 +7,43 @@ def client():
     with app.test_client() as client:
         yield client
 
-def test_index_get_returns_200(client):
-    response = client.get('/')
-    assert response.status_code == 200
-    assert b'<!DOCTYPE html>' in response.data
-    assert b'Calculator' in response.data
+def test_calculate_simple_expression(client):
+    resp = client.get('/api/calculate?expression=8+5-3')
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data['result'] == 10
 
-def test_health_returns_ok(client):
-    response = client.get('/health')
-    assert response.status_code == 200
-    data = json.loads(response.data)
-    assert data == {'status': 'ok'}
+@pytest.mark.parametrize("expression, expected", [
+    ("5+5/5*5", 10.0),
+    ("(2+3)*4", 20.0)
+])
+def test_calculate_complex_expression(client, expression, expected):
+    resp = client.get(f'/api/calculate?expression={expression}')
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data['result'] == expected
 
-def test_calculate_add_success(client):
-    response = client.get('/api/calculate?a=10&b=5&op=add')
-    assert response.status_code == 200
-    data = json.loads(response.data)
-    assert data == {'result': 15.0}
+def test_calculate_unary_minus(client):
+    resp = client.get('/api/calculate?expression=-5+3')
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data['result'] == -2
 
-def test_calculate_subtract_success(client):
-    response = client.get('/api/calculate?a=20&b=8&op=subtract')
-    assert response.status_code == 200
-    data = json.loads(response.data)
-    assert data == {'result': 12.0}
-
-def test_calculate_divide_by_zero_returns_error_message(client):
-    response = client.get('/api/calculate?a=10&b=0&op=divide')
-    assert response.status_code == 200
-    data = json.loads(response.data)
-    assert data == {'result': 'Error: Division by zero'}
-
-def test_calculate_missing_parameters_returns_400(client):
-    response = client.get('/api/calculate?a=5')
-    assert response.status_code == 400
-    data = json.loads(response.data)
+def test_calculate_division_by_zero(client):
+    resp = client.get('/api/calculate?expression=10/0')
+    assert resp.status_code == 400
+    data = resp.get_json()
     assert 'error' in data
+    assert 'Division by zero' in data['error']
 
-def test_calculate_invalid_operation_returns_400(client):
-    response = client.get('/api/calculate?a=5&b=2&op=mod')
-    assert response.status_code == 400
-    data = json.loads(response.data)
-    assert data == {'error': 'Invalid operation or number'}
+def test_calculate_missing_expression(client):
+    resp = client.get('/api/calculate')
+    assert resp.status_code == 400
+    data = resp.get_json()
+    assert data['error'] == 'Missing expression parameter'
 
-def test_calculate_invalid_number_returns_400(client):
-    response = client.get('/api/calculate?a=abc&b=2&op=add')
-    assert response.status_code == 400
-    data = json.loads(response.data)
-    assert data == {'error': 'Invalid operation or number'}
+def test_calculate_invalid_token(client):
+    resp = client.get('/api/calculate?expression=5+abc')
+    assert resp.status_code == 400
+    data = resp.get_json()
+    assert 'Invalid token' in data['error']

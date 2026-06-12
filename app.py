@@ -85,7 +85,7 @@ def index():
 </head>
 <body>
 <div class="calculator">
-  <div class="display" id="display">0</div>
+            <input type="text" class="display" id="display" value="0" readonly>
   <div class="buttons">
     <button class="btn btn-function btn-clear span-two" onclick="clearDisplay()">AC</button>
     <button class="btn btn-function" onclick="deleteDigit()">⌫</button>
@@ -164,12 +164,12 @@ function clearDisplay() {
   currentInput = '';
   firstOperand = null;
   operator = '';
-  display.innerText = '0';
+  display.value = '0';
 }
 
 function deleteDigit() {
   currentInput = currentInput.slice(0, -1);
-  display.innerText = currentInput || '0';
+  display.value = currentInput || '0';
 }
 </script>
 </body>
@@ -180,7 +180,98 @@ function deleteDigit() {
 def health():
     return jsonify({'status': 'ok'})
 
+import re
+
+def tokenize(expr):
+    """Split expression into tokens (numbers, operators, parentheses)."""
+    token_pattern = r'(\d+\.?\d*|[-+*/()]|\.)'
+    tokens = re.findall(token_pattern, expr.replace(' ', ''))
+    return tokens
+
+class Parser:
+    """Recursive descent parser for BODMAS."""
+    def __init__(self, tokens):
+        self.tokens = tokens
+        self.pos = 0
+
+    def peek(self):
+        if self.pos < len(self.tokens):
+            return self.tokens[self.pos]
+        return None
+
+    def consume(self, expected=None):
+        tok = self.tokens[self.pos]
+        if expected and tok != expected:
+            raise ValueError(f"Expected {expected}, got {tok}")
+        self.pos += 1
+        return tok
+
+    def parse_expression(self):
+        # Expression: Term ( (+|-) Term )*
+        result = self.parse_term()
+        while self.peek() in ('+', '-'):
+            op = self.consume()
+            right = self.parse_term()
+            if op == '+':
+                result = result + right
+            else:
+                result = result - right
+        return result
+
+    def parse_term(self):
+        # Term: Factor ( (*|/) Factor )*
+        result = self.parse_factor()
+        while self.peek() in ('*', '/'):
+            op = self.consume()
+            right = self.parse_factor()
+            if op == '*':
+                result = result * right
+            else:
+                if right == 0:
+                    raise ValueError('Division by zero')
+                result = result / right
+        return result
+
+    def parse_factor(self):
+        # Factor: Number | '(' Expression ')' | ('+'|'-') Factor (for unary minus)
+        tok = self.peek()
+        if tok == '(':
+            self.consume('(')
+            result = self.parse_expression()
+            self.consume(')')
+            return result
+        elif tok in ('+', '-'):
+            op = self.consume()
+            factor = self.parse_factor()
+            return factor if op == '+' else -factor
+        else:
+            # Number
+            if tok is None:
+                raise ValueError('Unexpected end of expression')
+            try:
+                value = float(tok)
+            except ValueError:
+                raise ValueError(f'Invalid token: {tok}')
+            self.consume()
+            return value
+
+def evaluate_expression(expr_str):
+    """Evaluate an expression string with BODMAS precedence."""
+    if not expr_str or not isinstance(expr_str, str):
+        raise ValueError('Invalid expression')
+    tokens = tokenize(expr_str)
+    if not tokens:
+        raise ValueError('Empty expression')
+    parser = Parser(tokens)
+    result = parser.parse_expression()
+    # Ensure all tokens consumed
+    if parser.pos != len(tokens):
+        raise ValueError('Unexpected token after expression')
+    return result
+
+# Keep the old calculate function for backward compatibility (optional)
 def calculate(a, b, op):
+    """Binary operation (kept for backward compatibility, not used by new endpoint)."""
     try:
         a = float(a)
         b = float(b)
@@ -201,15 +292,15 @@ def calculate(a, b, op):
 
 @app.route('/api/calculate', methods=['GET'])
 def api_calculate():
-    a = request.args.get('a')
-    b = request.args.get('b')
-    op = request.args.get('op')
-    if not all([a, b, op]):
-        return jsonify({'error': 'Missing parameters'}), 400
-    result = calculate(a, b, op)
-    if result is None:
-        return jsonify({'error': 'Invalid operation or number'}), 400
-    return jsonify({'result': result})
+    # New single-parameter interface
+    expression = request.args.get('expression')
+    if not expression:
+        return jsonify({'error': 'Missing expression parameter'}), 400
+    try:
+        result = evaluate_expression(expression)
+        return jsonify({'result': result})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8000)
